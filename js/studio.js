@@ -6,6 +6,7 @@ import { exportSheet, guideSheet, timelapseSheet, liquifySheet, adjustSheet, bru
 import { setupColor, syncColorUI, selectBrush, syncBrushSliders, startTransform, cancelTransform, placeText, toggleReference } from './studio2.js';
 import { buildStudio } from './brushstudio.js';
 import * as store from './store.js';
+import { bucketPanelEl } from './bucket.js';
 import * as sfx from './sfx.js';
 import { ask, askText } from './appstate.js';
 
@@ -159,11 +160,13 @@ export function setTool(tool) {
   }
   const isBrush = ['brush', 'smudge', 'erase'].includes(tool);
   for (const t of $$('#toolRail .tool')) t.classList.toggle('on', t.dataset.tool === tool);
-  state.view.canvas.style.cursor = isBrush ? 'crosshair' : tool === 'eyedropper' ? 'copy' : tool === 'transform' ? 'move' : 'default';
+  state.view.canvas.style.cursor = isBrush || tool === 'fill' ? 'crosshair' : tool === 'eyedropper' ? 'copy' : tool === 'transform' ? 'move' : 'default';
   state.view.hud = null;
   if (isBrush) state.brush.mode = tool;
   $('#selPanel')?.remove();
+  $('#bucketPanel')?.remove();
   if (tool === 'select') { showPanel('layersPanel'); $('#layersPanel').prepend(selectionPanelEl()); }
+  if (tool === 'fill') { showPanel('layersPanel'); $('#layersPanel').prepend(bucketPanelEl()); }
   if (tool === 'transform' && !startTransform()) { setTool('brush'); return; }
   if (tool === 'liquify') liquifySheet();
   if (tool === 'adjust') adjustSheet();

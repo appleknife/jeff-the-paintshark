@@ -6,6 +6,7 @@ import { doUndo, doRedo, setTool } from './studio.js';
 import { commitTransform, cancelTransform, syncBrushSliders } from './studio2.js';
 import { liquify } from './transform.js';
 import * as sfx from './sfx.js';
+import { bucketFill } from './bucket.js';
 
 // One multi-finger gesture, from the first finger down until the last finger up.
 let gesture = null;
@@ -249,7 +250,7 @@ export function setupInput() {
     const isPaintTool = state.tool === 'brush' || state.tool === 'smudge' || state.tool === 'erase';
 
     if (state.tool === 'eyedropper') { pickColor(pt.x, pt.y); return; }
-    if (state.tool === 'fill') { floodFill(pt.x, pt.y); return; }
+    if (state.tool === 'fill') { bucketFill(pt.x, pt.y); return; }
 
     if (isPaintTool) {
       const layer = doc.paintable;
@@ -340,48 +341,6 @@ export function setupInput() {
     state.prefs.primary = state.primary;
     sfx.play('pick');
     toast(`Picked ${state.primary.toUpperCase()}`);
-  }
-
-  function floodFill(dx, dy) {
-    const doc = state.doc;
-    const layer = doc.paintable;
-    if (!layer) return;
-    const w = doc.width, h = doc.height;
-    if (dx < 0 || dy < 0 || dx >= w || dy >= h) return;
-    const x0 = Math.floor(dx), y0 = Math.floor(dy);
-    const g = ctx(layer.canvas);
-    const img = g.getImageData(0, 0, w, h);
-    const d = img.data;
-    const sel = state.sel.active ? ctx(state.sel.canvas).getImageData(0, 0, w, h).data : null;
-    if (sel && sel[(y0 * w + x0) * 4 + 3] < 8) return;
-    const i0 = (y0 * w + x0) * 4;
-    const target = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
-    const [fr, fg, fb] = hexToRgbLocal(state.primary, 1);
-    const fa = Math.round(255 * state.alpha);
-    if (target[0] === fr && target[1] === fg && target[2] === fb && target[3] === fa) return;
-    const tol = 40;
-    const stack = [y0 * w + x0];
-    const seen = new Uint8Array(w * h);
-    doc.pushUndo(layer);
-    while (stack.length) {
-      const idx = stack.pop();
-      if (seen[idx]) continue;
-      seen[idx] = 1;
-      const o = idx * 4;
-      if (sel && sel[o + 3] < 8) continue;
-      const diff = Math.abs(d[o] - target[0]) + Math.abs(d[o + 1] - target[1]) + Math.abs(d[o + 2] - target[2]) + Math.abs(d[o + 3] - target[3]);
-      if (diff > tol) continue;
-      if (layer.alphaLock && d[o + 3] === 0) continue;
-      d[o] = fr; d[o + 1] = fg; d[o + 2] = fb;
-      if (!layer.alphaLock) d[o + 3] = fa;
-      const px = idx % w;
-      if (px > 0) stack.push(idx - 1);
-      if (px < w - 1) stack.push(idx + 1);
-      if (idx >= w) stack.push(idx - w);
-      if (idx < seen.length - w) stack.push(idx + w);
-    }
-    g.putImageData(img, 0, 0);
-    doc.emit('strokeEnd', { layer });
   }
 
   // Predicted pencil positions (Safari and Chrome provide these), drawn as a temporary line.

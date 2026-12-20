@@ -21,6 +21,7 @@ Open <http://127.0.0.1:8137/>. Plain ES modules, no build step.
 - Stamp brush engine: sampled ibis-style tips and paper grain, scatter, spacing, taper, flow, wet mix, glaze, smudge
 - Layers, groups, 25 blend modes, alpha lock, clipping and layer masks
 - Rect/ellipse/freehand/auto selections with feather, boolean ops, fill
+- Paint Bucket: tolerance, gap-hugging expand, sample this layer or all layers
 - Free transform + 8×8 warp mesh, liquify modes, 14 adjustments
 - Text, drawing guides, symmetry, reference pane, time-lapse WebM export
 - PNG/JPEG/WebP and `.paintshark` export, IndexedDB autosave gallery
