@@ -7,6 +7,7 @@ import { setupColor, syncColorUI, selectBrush, syncBrushSliders, startTransform,
 import { buildStudio } from './brushstudio.js';
 import * as store from './store.js';
 import { bucketPanelEl } from './bucket.js';
+import { lineUp } from './line.js';
 import * as sfx from './sfx.js';
 import { ask, askText } from './appstate.js';
 
@@ -145,6 +146,7 @@ function togglePanel(id) {
 export function setTool(tool) {
   if (!state.doc) return;
   if (state.stroke) { state.stroke.end(); state.stroke = null; state.view.activeStroke = null; }
+  lineUp();
   if (state.transform) {
     const t = state.transform;
     state.tool = 'none'; // keep commitTransform from recursing back into setTool
@@ -160,7 +162,7 @@ export function setTool(tool) {
   }
   const isBrush = ['brush', 'smudge', 'erase'].includes(tool);
   for (const t of $$('#toolRail .tool')) t.classList.toggle('on', t.dataset.tool === tool);
-  state.view.canvas.style.cursor = isBrush || tool === 'fill' ? 'crosshair' : tool === 'eyedropper' ? 'copy' : tool === 'transform' ? 'move' : 'default';
+  state.view.canvas.style.cursor = tool === 'hand' ? 'grab' : isBrush || tool === 'fill' || tool === 'line' ? 'crosshair' : tool === 'eyedropper' ? 'copy' : tool === 'transform' ? 'move' : 'default';
   state.view.hud = null;
   if (isBrush) state.brush.mode = tool;
   $('#selPanel')?.remove();

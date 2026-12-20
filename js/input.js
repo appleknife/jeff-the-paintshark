@@ -7,6 +7,7 @@ import { commitTransform, cancelTransform, syncBrushSliders } from './studio2.js
 import { liquify } from './transform.js';
 import * as sfx from './sfx.js';
 import { bucketFill } from './bucket.js';
+import { lineDown, lineMove, lineUp, lineCancel, lineActive } from './line.js';
 
 // One multi-finger gesture, from the first finger down until the last finger up.
 let gesture = null;
@@ -61,7 +62,13 @@ export function setupInput() {
 
     if (count === 1) {
       gesture = { start: now, max: 1, moved: false };
-      if (state.space || e.button === 1) { state.panning = { x: e.clientX, y: e.clientY, px: state.view.panX, py: state.view.panY }; return; }
+      // Drag the canvas: Hand tool, Space + drag, middle button, or right button.
+      if (state.space || e.button === 1 || e.button === 2 || state.tool === 'hand') {
+        const c = state.view.canvas;
+        state.panning = { x: e.clientX, y: e.clientY, px: state.view.panX, py: state.view.panY, cursor: c.style.cursor };
+        c.style.cursor = 'grabbing';
+        return;
+      }
       onDown(e);
       return;
     }
@@ -69,6 +76,10 @@ export function setupInput() {
     gesture = gesture || { start: now, max: 0, moved: false };
     gesture.max = Math.max(gesture.max, count);
     clearHold();
+    if (lineActive()) {
+      if (now - strokePointer.t < 300) lineCancel(); else lineUp();
+      strokePointer = null;
+    }
     if (state.stroke) {
       // A second finger right after the first one means a gesture, not a dab of paint.
       if (now - strokePointer.t < 300) state.stroke.cancel();
@@ -120,6 +131,11 @@ export function setupInput() {
     if (holdTimer && gesture?.moved) clearHold();
     if (state.tool === 'eyedropper' && e.buttons) { pickColor(pt.x, pt.y); return; }
     if (state.tool === 'transform' && state.transform && e.buttons) { onTransformMove(pt); return; }
+    if (lineActive() && e.buttons && (!strokePointer || strokePointer.id === e.pointerId)) {
+      lineMove(pt, { pressure: pressureOf(e), tilt: tiltOf(e), azimuth: azimuthOf(e) }, e.shiftKey);
+      updateHud(pt.x, pt.y);
+      return;
+    }
     if (state.stroke && e.buttons && (!strokePointer || strokePointer.id === e.pointerId)) {
       let events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       // Safari's coalesced events are new (iOS 18.2) and some lack fields; ignore any sample
@@ -160,9 +176,12 @@ export function setupInput() {
     state.pointers.delete(e.pointerId);
     if (strokePointer?.id === e.pointerId || was === 1) clearHold();
 
-    if (state.panning) { if (was === 1) state.panning = null; }
+    if (state.panning) {
+      if (was === 1) { state.view.canvas.style.cursor = state.panning.cursor; state.panning = null; }
+    }
     else if (was === 1) {
-      if (state.stroke) {
+      if (lineActive()) { lineUp(); strokePointer = null; }
+      else if (state.stroke) {
         state.stroke.end();
         state.stroke = null;
         strokePointer = null;
@@ -201,10 +220,13 @@ export function setupInput() {
   }, { passive: true });
 
   stage.addEventListener('pointerup', onUp);
+  // Right-drag pans the canvas, so don't pop up the browser's menu over the artwork.
+  stage.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, textarea, #textWrap')) e.preventDefault(); });
 
   stage.addEventListener('pointercancel', (e) => {
     state.pointers.delete(e.pointerId);
     clearHold();
+    if (lineActive() && (!strokePointer || strokePointer.id === e.pointerId)) { lineUp(); strokePointer = null; }
     if (state.stroke && (!strokePointer || strokePointer.id === e.pointerId)) {
       // iPadOS cancels the pointer for Scribble/system gestures; keep what was drawn.
       state.stroke.end();
@@ -251,6 +273,13 @@ export function setupInput() {
 
     if (state.tool === 'eyedropper') { pickColor(pt.x, pt.y); return; }
     if (state.tool === 'fill') { bucketFill(pt.x, pt.y); return; }
+    if (state.tool === 'line') {
+      if (lineDown(pt, { pressure: pressureOf(e), tilt: tiltOf(e), azimuth: azimuthOf(e) }, hexToRgbLocal(state.primary, state.alpha))) {
+        strokePointer = { id: e.pointerId, type: e.pointerType, t: performance.now() };
+        updateHud(pt.x, pt.y);
+      }
+      return;
+    }
 
     if (isPaintTool) {
       const layer = doc.paintable;
@@ -403,6 +432,8 @@ export function setupKeys() {
     else if (k === 't') setTool('transform');
     else if (k === 'i') setTool('eyedropper');
     else if (k === 'g') setTool('fill');
+    else if (k === 'u') setTool('line');
+    else if (k === 'h') setTool('hand');
     else if (k === ']') setBrushSize(state.brush.size * 1.15);
     else if (k === '[') setBrushSize(state.brush.size / 1.15);
     else if (k === ' ') { state.space = true; e.preventDefault(); }
