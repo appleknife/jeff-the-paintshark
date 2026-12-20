@@ -168,10 +168,14 @@ function saveColors() {
   store.savePrefs(state.prefs);
 }
 
+/** Sizes are whole numbers on the slider, but a typed size can be finer (e.g. 2.5). */
+const fmtSize = (v) => String(Math.round(v * 10) / 10);
+
 export function syncBrushSliders() {
-  const size = Math.round(state.brush.size * 1000);
-  $('#sizeSlider').value = size;
-  $('#sizeVal').textContent = String(size);
+  const size = state.brush.size * 1000;
+  $('#sizeSlider').value = Math.round(size);
+  const sv = $('#sizeVal');
+  if (document.activeElement !== sv) sv.value = fmtSize(state.brush.size * 1000);
   $('#opacitySlider').value = Math.round(state.brush.opacity * 100);
   $('#opacityVal').textContent = `${Math.round(state.brush.opacity * 100)}%`;
   const soft = state.brush.shape === 'hard' ? 0 : Math.round((1 - clamp(state.brush.hardness ?? 0.55, 0.01, 0.94)) * 100);

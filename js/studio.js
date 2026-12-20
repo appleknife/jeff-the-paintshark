@@ -73,8 +73,33 @@ export function setupStudio() {
   };
   $('#sizeSlider').oninput = (e) => {
     state.brush.size = +e.target.value / 1000;
-    $('#sizeVal').textContent = e.target.value;
+    $('#sizeVal').value = e.target.value;
     state.view.request();
+  };
+  // Tap the size number to type an exact size (Enter or tap away to apply, Esc to cancel).
+  const sizeIn = $('#sizeVal');
+  const showSize = () => { sizeIn.value = String(Math.round(state.brush.size * 10000) / 10); };
+  // Select the whole number on tap so typing replaces it (the mouse-up would otherwise
+  // drop the selection and put the cursor in the middle of the old value).
+  let fresh = false;
+  sizeIn.onfocus = () => { fresh = true; sizeIn.select(); setTimeout(() => sizeIn.setSelectionRange(0, sizeIn.value.length), 0); };
+  sizeIn.addEventListener('mouseup', (e) => { if (fresh) { e.preventDefault(); fresh = false; } });
+  sizeIn.addEventListener('keydown', () => { fresh = false; });
+  sizeIn.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); sizeIn.blur(); }
+    else if (e.key === 'Escape') { showSize(); sizeIn.dataset.cancel = '1'; sizeIn.blur(); }
+  };
+  sizeIn.onblur = () => {
+    if (sizeIn.dataset.cancel) { delete sizeIn.dataset.cancel; return; }
+    const v = parseFloat(sizeIn.value.replace(',', '.'));
+    if (Number.isFinite(v) && v > 0) {
+      const size = clamp(v, 0.1, 1000);
+      state.brush.size = size / 1000;
+      $('#sizeSlider').value = Math.round(clamp(size, 1, 500));
+      if (size !== v) toast(`Size set to ${Math.round(size * 10) / 10} (range 0.1 – 1000)`);
+      state.view.request();
+    }
+    showSize();
   };
   $('#opacitySlider').oninput = (e) => {
     state.brush.opacity = +e.target.value / 100;
