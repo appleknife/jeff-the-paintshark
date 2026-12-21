@@ -23,7 +23,7 @@ export const ADJUSTMENTS = [
 const DEFAULT_PARAMS = {
   hsb: { h: 0, s: 0, b: 0 },
   'color-balance': { shadows: 0, midtones: 0, highlights: 0, preserve: true },
-  curves: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+  curves: { rgb: [{ x: 0, y: 0 }, { x: 1, y: 1 }], r: [{ x: 0, y: 0 }, { x: 1, y: 1 }], g: [{ x: 0, y: 0 }, { x: 1, y: 1 }], b: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
   'gradient-map': { a: '#1b2a6b', b: '#ffb347' },
   blur: { radius: 12 },
   'motion-blur': { radius: 16, angle: 0 },
@@ -39,27 +39,41 @@ const DEFAULT_PARAMS = {
 
 export const defaultParams = (kind) => JSON.parse(JSON.stringify(DEFAULT_PARAMS[kind] || {}));
 
-const lutFrom = (points) => {
+/**
+ * 256-entry lookup table for a curve through `points` (0–1). Monotone cubic: smooth, but it never
+ * overshoots between points, so a gentle bend can't create unexpected dark or bright bands.
+ */
+export function curveLut(points) {
+  const pts = [...points].sort((a, b) => a.x - b.x), n = pts.length;
   const lut = new Uint8ClampedArray(256);
-  const pts = [...points].sort((a, b) => a.x - b.x);
-  for (let i = 0; i < 256; i++) {
+  const slope = [];
+  for (let i = 0; i < n - 1; i++) slope.push((pts[i + 1].y - pts[i].y) / Math.max(1e-6, pts[i + 1].x - pts[i].x));
+  const m = pts.map((_, i) => {
+    if (i === 0) return slope[0] || 0;
+    if (i === n - 1) return slope[n - 2];
+    const a = slope[i - 1], b = slope[i];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  for (let i = 0, j = 0; i < 256; i++) {
     const x = i / 255;
-    let y = x;
-    if (pts.length) {
-      if (x <= pts[0].x) y = pts[0].y;
-      else if (x >= pts[pts.length - 1].x) y = pts[pts.length - 1].y;
-      else for (let j = 1; j < pts.length; j++) {
-        if (x <= pts[j].x) {
-          const a = pts[j - 1], b = pts[j];
-          y = a.y + (b.y - a.y) * ((x - a.x) / Math.max(1e-6, b.x - a.x));
-          break;
-        }
-      }
+    let y;
+    if (x <= pts[0].x) y = pts[0].y;
+    else if (x >= pts[n - 1].x) y = pts[n - 1].y;
+    else {
+      while (x > pts[j + 1].x) j++;
+      const a = pts[j], b = pts[j + 1], h = b.x - a.x, t = (x - a.x) / h, t2 = t * t, t3 = t2 * t;
+      y = (2 * t3 - 3 * t2 + 1) * a.y + (t3 - 2 * t2 + t) * h * m[j] + (3 * t2 - 2 * t3) * b.y + (t3 - t2) * h * m[j + 1];
     }
-    lut[i] = clamp(y) * 255;
+    lut[i] = Math.round(clamp(y) * 255);
   }
   return lut;
-};
+}
+
+/** Tables for red, green and blue: each channel's own curve, then the All curve. */
+export function curveLuts({ rgb, r, g, b }) {
+  const all = curveLut(rgb);
+  return [r, g, b].map((c) => curveLut(c).map((v) => all[v]));
+}
 
 export function applyAdjustment(doc, layer, kind, params, selection = null) {
   const w = doc.width, h = doc.height;
@@ -106,8 +120,8 @@ export function applyAdjustment(doc, layer, kind, params, selection = null) {
       break;
     }
     case 'curves': {
-      const lut = lutFrom(params.points || []);
-      pixelPass((d) => { for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; } });
+      const [lr, lg, lb] = curveLuts(params);
+      pixelPass((d) => { for (let i = 0; i < d.length; i += 4) { d[i] = lr[d[i]]; d[i + 1] = lg[d[i + 1]]; d[i + 2] = lb[d[i + 2]]; } });
       break;
     }
     case 'gradient-map': {

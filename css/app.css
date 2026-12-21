@@ -505,3 +505,12 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 @media (max-width: 530px) {
   .studio:not(.fullscreen) .rot-reset { position: absolute; left: 50%; transform: translateX(-50%); top: calc(66px + var(--safe-t)); }
 }
+
+/* curves editor */
+.curve-bar { justify-content: space-between; margin: 12px 0; }
+.curve-dot { width: 9px; height: 9px; border-radius: 50%; }
+.curve-row { display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.curve-graph { width: 240px; height: 240px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); touch-action: none; cursor: crosshair; flex: none; }
+.curve-preview { max-width: 200px; max-height: 240px; border-radius: 10px; background: #fff; }
+.curves .curve-row + .hint { padding-top: 12px; }
+@media (max-width: 560px) { .curve-preview { max-height: 130px; } }

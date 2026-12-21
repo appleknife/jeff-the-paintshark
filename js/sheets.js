@@ -3,6 +3,7 @@ import {
 } from './util.js';
 import { BLEND_MODES, tintedTip, tipCanvas } from './brush.js';
 import { ADJUSTMENTS, applyAdjustment, defaultParams } from './adjust.js';
+import { curvesEditor } from './curves.js';
 import { LIQUIFY_MODES } from './transform.js';
 import { state, toast, sheet, field, gestures, closeSheet } from './appstate.js';
 import { Timelapse } from './timelapse.js';
@@ -265,7 +266,7 @@ export function adjustSheet() {
         b.oninput = () => { params.b = b.value; };
         controls.append(field('Color A', a), field('Color B', b));
       } else if (kind.value === 'curves') {
-        controls.append(el('p', { class: 'hint' }, 'Edit points in a future pass; default is linear.'));
+        controls.append(curvesEditor(doc, layer, state.sel?.active ? state.sel : null, params));
       }
     };
     kind.onchange = rebuild;

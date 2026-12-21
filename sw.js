@@ -1,10 +1,10 @@
-const CACHE = 'paintshark-v23';
+const CACHE = 'paintshark-v24';
 const ASSETS = [
   '.', 'index.html', 'css/app.css',
   'js/main.js', 'js/appstate.js', 'js/util.js', 'js/brush.js', 'js/doc.js', 'js/zip.js',
   'js/selection.js', 'js/transform.js', 'js/adjust.js', 'js/view.js', 'js/store.js',
   'js/timelapse.js', 'js/sheets.js', 'js/studio.js', 'js/studio2.js', 'js/brushstudio.js',
-  'js/input.js', 'js/bucket.js', 'js/line.js', 'js/sfx.js', 'manifest.webmanifest', 'icons/logo.png', 'icons/favicon-32.png', 'icons/icon-180.png',
+  'js/input.js', 'js/bucket.js', 'js/line.js', 'js/curves.js', 'js/sfx.js', 'manifest.webmanifest', 'icons/logo.png', 'icons/favicon-32.png', 'icons/icon-180.png',
   'icons/icon-512.png', 'icons/icon-maskable-512.png', 'fonts/nunito-latin-wght-normal.woff2',
   'assets/brushes/brush_pencil_graphite.png', 'assets/brushes/brush_pen01.png', 'assets/brushes/brush_flat_calligraphy.png',
   'assets/brushes/brush_air03.png', 'assets/brushes/brush_chalk_charcoal.png', 'assets/brushes/brush_water_real_mask.png',
