@@ -34,7 +34,8 @@ const tiltOf = (e) => {
   if (typeof e.altitudeAngle === 'number') return clamp(1 - e.altitudeAngle / (Math.PI / 2));
   return clamp(Math.hypot(e.tiltX || 0, e.tiltY || 0) / 90);
 };
-const azimuthOf = (e) => ((e.azimuthAngle ?? (Math.atan2(-(e.tiltY || 0), e.tiltX || 0))) + Math.PI * 2) % (Math.PI * 2);
+// Relative to the artwork, so a tilted pencil still points the right way on a rotated canvas.
+const azimuthOf = (e) => ((e.azimuthAngle ?? (Math.atan2(-(e.tiltY || 0), e.tiltX || 0))) - state.view.rot + Math.PI * 4) % (Math.PI * 2);
 
 function clearHold() { clearTimeout(holdTimer); holdTimer = 0; }
 
@@ -47,6 +48,39 @@ export function setupInput() {
     if (!a || !b) return null;
     const c = stageXY({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: c.x, cy: c.y };
+  };
+
+  // Moving the canvas. With a mouse, holding right + left together spins it instead.
+  const bothButtons = (e) => e.pointerType === 'mouse' && (e.buttons & 3) === 3;
+  const startPan = (e) => {
+    const c = state.view.canvas;
+    state.panning = { mode: '', held: e.buttons, cursor: c.style.cursor };
+    c.style.cursor = 'grabbing';
+    movePan(e);
+  };
+  const movePan = (e) => {
+    const p = state.panning, v = state.view;
+    // Letting go of one of the two buttons: only keep panning if it's the one that started it.
+    const mode = bothButtons(e) ? 'spin' : e.pointerType !== 'mouse' || (e.buttons & p.held) ? 'pan' : 'idle';
+    if (mode !== p.mode) Object.assign(p, { mode, x: e.clientX, y: e.clientY, px: v.panX, py: v.panY, raw: v.rot, last: null });
+    if (mode === 'pan') {
+      v.panX = p.px + (e.clientX - p.x);
+      v.panY = p.py + (e.clientY - p.y);
+      v.request('view');
+    } else if (mode === 'spin') {
+      // Follow the mouse around the middle of the screen, like turning a sheet of paper.
+      const s = stageXY({ x: e.clientX, y: e.clientY });
+      const dx = s.x - v.w / 2, dy = s.y - v.h / 2;
+      if (Math.hypot(dx, dy) < 24) { p.last = null; return; } // too close to the pivot to be steady
+      const a = Math.atan2(dy, dx);
+      if (p.last !== null) p.raw += Math.atan2(Math.sin(a - p.last), Math.cos(a - p.last));
+      p.last = a;
+      // Settle on upright / sideways when close; Shift snaps to every 15°.
+      const step = e.shiftKey ? Math.PI / 12 : Math.PI / 2;
+      const snapped = Math.round(p.raw / step) * step;
+      v.hud = null;
+      v.rotateTo(e.shiftKey || Math.abs(p.raw - snapped) < 0.045 ? snapped : p.raw);
+    }
   };
 
   stage.addEventListener('pointerdown', (e) => {
@@ -64,9 +98,7 @@ export function setupInput() {
       gesture = { start: now, max: 1, moved: false };
       // Drag the canvas: Hand tool, Space + drag, middle button, or right button.
       if (state.space || e.button === 1 || e.button === 2 || state.tool === 'hand') {
-        const c = state.view.canvas;
-        state.panning = { x: e.clientX, y: e.clientY, px: state.view.panX, py: state.view.panY, cursor: c.style.cursor };
-        c.style.cursor = 'grabbing';
+        startPan(e);
         return;
       }
       onDown(e);
@@ -109,12 +141,19 @@ export function setupInput() {
       if (gesture && Math.hypot(ptr.x - ptr.sx, ptr.y - ptr.sy) > TAP_SLOP) gesture.moved = true;
     }
 
-    if (state.panning) {
-      state.view.panX = state.panning.px + (e.clientX - state.panning.x);
-      state.view.panY = state.panning.py + (e.clientY - state.panning.y);
-      state.view.request('view');
-      return;
+    // Left button went down a moment before the right one: that's a spin, not a dab of paint.
+    if (!state.panning && bothButtons(e) && strokePointer && performance.now() - strokePointer.t < 300) {
+      clearHold();
+      if (lineActive()) lineCancel();
+      state.stroke?.cancel();
+      state.stroke = null;
+      strokePointer = null;
+      state.view.activeStroke = null;
+      state.view.prediction = null;
+      startPan(e);
+      state.view.request();
     }
+    if (state.panning) { movePan(e); return; }
     if (state.pointers.size >= 2) {
       if (state.pointers.size === 2 && state.pinch && ptr) {
         const tf = twoFinger();
@@ -434,6 +473,7 @@ export function setupKeys() {
     else if (k === 'g') setTool('fill');
     else if (k === 'u') setTool('line');
     else if (k === 'h') setTool('hand');
+    else if (k === 'r' && !e.metaKey && !e.ctrlKey) state.view.rotateTo(0);
     else if (k === ']') setBrushSize(state.brush.size * 1.15);
     else if (k === '[') setBrushSize(state.brush.size / 1.15);
     else if (k === ' ') { state.space = true; e.preventDefault(); }

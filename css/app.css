@@ -159,6 +159,9 @@ button { cursor: pointer; }
   background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
   box-shadow: var(--shadow); border: 1px solid var(--line);
 }
+.rot-reset { height: 46px; padding: 0 13px 0 10px; gap: 6px; color: var(--text); font-weight: 750; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rot-reset svg { width: 19px; height: 19px; }
+.rot-reset:hover { background: var(--raised-2); }
 .pill-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 4px; }
 .doc-name {
   background: transparent; border: 1px solid transparent; color: var(--text);
@@ -198,6 +201,12 @@ button { cursor: pointer; }
   border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 #secondaryWell { width: 24px; height: 24px; border-width: 2px; margin-left: -10px; align-self: flex-end; }
+.recent-pop {
+  position: absolute; left: 0; bottom: calc(100% + 8px); padding: 10px 14px 14px; border-radius: 18px;
+  background: var(--glass-strong); box-shadow: var(--shadow); border: 1px solid var(--line);
+}
+.recent-pop b { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 9px; }
+#recentColors { display: grid; grid-template-columns: repeat(8, 28px); gap: 10px; }
 .brush-sliders { display: flex; gap: 18px; flex: 1; min-width: 0; }
 .dock-slider { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .dock-slider span { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--muted); padding: 0 2px; }
@@ -474,7 +483,8 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 }
 
 /* full screen: hide all chrome, leave one small way out */
-.studio.fullscreen .topbar, .studio.fullscreen .rail, .studio.fullscreen .bottombar, .studio.fullscreen .side { display: none !important; }
+.studio.fullscreen .topbar > :not(#rotReset):not(.spacer) { display: none; }
+.studio.fullscreen .rail, .studio.fullscreen .bottombar, .studio.fullscreen .side { display: none !important; }
 .exit-fs {
   position: absolute; z-index: 20; top: calc(12px + var(--safe-t)); left: calc(12px + var(--safe-l));
   display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px;
@@ -484,3 +494,13 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 }
 .exit-fs:hover, .exit-fs:focus-visible, .exit-fs:active { opacity: 1; }
 .exit-fs svg { width: 18px; height: 18px; }
+
+.bottombar:has(#recentPop:not(.hidden)) { z-index: 30; }
+
+/* make room for the rotation reset between the top pills, or hang it below them */
+@media (max-width: 640px) {
+  .topbar:has(.rot-reset:not(.hidden)) .doc-name { width: 5ch; }
+}
+@media (max-width: 530px) {
+  .studio:not(.fullscreen) .rot-reset { position: absolute; left: 50%; transform: translateX(-50%); top: calc(66px + var(--safe-t)); }
+}

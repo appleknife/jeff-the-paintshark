@@ -3,7 +3,7 @@ import { BLEND_MODES, defaultPreset, clearTipCache } from './brush.js';
 import { state, toast, sheet } from './appstate.js';
 import { exportSheet, guideSheet, timelapseSheet, liquifySheet, adjustSheet, brushesSheet,
   quickMenu, settingsSheet, textSheet } from './sheets.js';
-import { setupColor, syncColorUI, selectBrush, syncBrushSliders, startTransform, cancelTransform, placeText, toggleReference } from './studio2.js';
+import { setupColor, syncColorUI, selectBrush, syncBrushSliders, startTransform, cancelTransform, placeText, toggleReference, showRecent, hideRecent } from './studio2.js';
 import { buildStudio } from './brushstudio.js';
 import * as store from './store.js';
 import { bucketPanelEl } from './bucket.js';
@@ -60,7 +60,11 @@ export function setupStudio() {
   };
   $('#presetsBtn').onclick = brushesSheet;
   $('#quickMenuBtn').onclick = quickMenu;
-  $('#swapColor').onclick = () => { setupColor.swap(); };
+  // Swapping also pops up the colours you've used lately; it closes when you go back to painting.
+  $('#swapColor').onclick = () => { setupColor.swap(); showRecent(); };
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#recentPop, #swapColor')) hideRecent(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideRecent(); });
+  $('#rotReset').onclick = () => state.view?.rotateTo(0);
   $('#primaryWell').onclick = () => togglePanel('colorPanel');
   $('#secondaryWell').onclick = () => { setupColor.swap(); showPanel('colorPanel'); };
   $('#addSwatch').onclick = setupColor.addSwatch;

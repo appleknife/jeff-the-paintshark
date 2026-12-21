@@ -168,6 +168,38 @@ function saveColors() {
   store.savePrefs(state.prefs);
 }
 
+/* ---------- recent colours ---------- */
+
+const MAX_RECENT = 16;
+
+/** Put a colour at the front of the recent list (called whenever one is painted with). */
+export function rememberColor(...colors) {
+  const old = state.prefs.recentColors || [];
+  const list = [...new Set([...colors, ...old].map((c) => c.toLowerCase()))].slice(0, MAX_RECENT);
+  if (list.join() === old.join()) return;
+  state.prefs.recentColors = list;
+  store.savePrefs(state.prefs);
+  if (!$('#recentPop').classList.contains('hidden')) renderRecent();
+}
+
+function renderRecent() {
+  const wrap = $('#recentColors');
+  wrap.innerHTML = '';
+  for (const c of state.prefs.recentColors || []) {
+    const s = el('button', { class: 'swatch' + (c === state.primary.toLowerCase() ? ' on' : ''), style: { background: c }, title: c.toUpperCase(), 'aria-label': c });
+    s.dataset.sfx = 'pick';
+    s.onclick = () => { state.primary = c; syncColorUI(); saveColors(); renderRecent(); };
+    wrap.append(s);
+  }
+}
+
+export function showRecent() {
+  rememberColor(state.primary, state.secondary);
+  $('#recentPop').classList.remove('hidden');
+  renderRecent();
+}
+export function hideRecent() { $('#recentPop').classList.add('hidden'); }
+
 /** Sizes are whole numbers on the slider, but a typed size can be finer (e.g. 2.5). */
 const fmtSize = (v) => String(Math.round(v * 10) / 10);
 
@@ -278,6 +310,7 @@ export function placeText({ text, font, size }) {
     y += px * 1.3;
   }
   g.globalAlpha = 1;
+  rememberColor(state.primary);
   state.setTool?.('brush');
   state.refreshView?.();
   sfx.play('add');

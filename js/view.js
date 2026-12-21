@@ -12,6 +12,8 @@ export class Viewport {
     this.zoom = 1;
     this.panX = 0;
     this.panY = 0;
+    this.rot = 0; // canvas rotation in radians (view only; the artwork is never changed)
+    this.onRotate = null;
     this.minZoom = 0.05;
     this.maxZoom = 12;
     this.hud = null;
@@ -71,6 +73,8 @@ export class Viewport {
     this.activeStroke = null;
     this.selPreview = null;
     this.hud = null;
+    this.rot = 0;
+    this.onRotate?.(0);
     this.resize(); // the stage may have just been un-hidden; measure it now, not later
     this.fit();
   }
@@ -81,25 +85,48 @@ export class Viewport {
     const narrow = this.w <= 900;
     const padX = this.w > 700 ? 84 : 16, padTop = 70, padBottom = narrow ? 150 : 96;
     const availW = Math.max(40, this.w - padX * 2), availH = Math.max(40, this.h - padTop - padBottom);
-    this.zoom = clamp(Math.min(availW / this.doc.width, availH / this.doc.height), 0.02, 1);
-    this.panX = (this.w - this.doc.width * this.zoom) / 2;
-    this.panY = padTop + (availH - this.doc.height * this.zoom) / 2;
+    // Size of the canvas's bounding box once it is rotated.
+    const { width: dw, height: dh } = this.doc;
+    const c = Math.cos(this.rot), s = Math.sin(this.rot);
+    const bw = Math.abs(c) * dw + Math.abs(s) * dh, bh = Math.abs(s) * dw + Math.abs(c) * dh;
+    this.zoom = clamp(Math.min(availW / bw, availH / bh), 0.02, 1);
+    this._pin(dw / 2, dh / 2, this.w / 2, padTop + availH / 2);
     this.request();
   }
 
   toDoc(sx, sy) {
-    return { x: (sx - this.panX) / this.zoom, y: (sy - this.panY) / this.zoom };
+    const x = (sx - this.panX) / this.zoom, y = (sy - this.panY) / this.zoom;
+    const c = Math.cos(this.rot), s = Math.sin(this.rot);
+    return { x: x * c + y * s, y: y * c - x * s };
   }
   toScreen(dx, dy) {
-    return { x: dx * this.zoom + this.panX, y: dy * this.zoom + this.panY };
+    const x = dx * this.zoom, y = dy * this.zoom;
+    const c = Math.cos(this.rot), s = Math.sin(this.rot);
+    return { x: x * c - y * s + this.panX, y: x * s + y * c + this.panY };
+  }
+
+  /** Pan so that document point (dx, dy) sits at screen point (sx, sy). */
+  _pin(dx, dy, sx, sy) {
+    const p = this.toScreen(dx, dy);
+    this.panX += sx - p.x;
+    this.panY += sy - p.y;
   }
 
   zoomAt(sx, sy, factor) {
     const before = this.toDoc(sx, sy);
     this.zoom = clamp(this.zoom * factor, this.minZoom, this.maxZoom);
-    const after = this.toDoc(sx, sy);
-    this.panX += (after.x - before.x) * this.zoom;
-    this.panY += (after.y - before.y) * this.zoom;
+    this._pin(before.x, before.y, sx, sy);
+    this.request('view');
+  }
+
+  /** Turn the canvas to an angle (radians) around the middle of the screen. */
+  rotateTo(angle) {
+    const cx = this.w / 2, cy = this.h / 2;
+    const mid = this.toDoc(cx, cy);
+    this.rot = Math.atan2(Math.sin(angle), Math.cos(angle)); // keep within ±180°
+    if (Math.abs(this.rot) < 1e-6) this.rot = 0;
+    this._pin(mid.x, mid.y, cx, cy);
+    this.onRotate?.(this.rot);
     this.request('view');
   }
 
@@ -134,15 +161,19 @@ export class Viewport {
     // Soft drop shadow so the canvas sits on the table like a sheet of paper. Drawn as a few
     // translucent rings: Canvas shadowBlur over a canvas-sized rect is slow on iPad.
     g.save();
+    g.translate(this.panX, this.panY);
+    g.rotate(this.rot);
+    const shX = 10 * Math.sin(this.rot), shY = 10 * Math.cos(this.rot); // shadow always falls down-screen
     for (let i = 8; i >= 1; i--) {
       g.fillStyle = `rgba(0, 0, 0, ${0.05})`;
       const r = i * 4;
-      g.fillRect(this.panX - r * 0.6, this.panY - r * 0.3 + 10, w + r * 1.2, h + r * 1.2);
+      g.fillRect(shX - r * 0.6, shY - r * 0.6, w + r * 1.2, h + r * 1.2);
     }
     g.restore();
 
     g.save();
     g.translate(this.panX, this.panY);
+    g.rotate(this.rot);
     g.scale(this.zoom, this.zoom);
     g.fillStyle = this.checker();
     g.fillRect(0, 0, d.width, d.height);
@@ -216,8 +247,10 @@ export class Viewport {
     const sp = this.selPreview;
     if (!sp || !sp.points.length) return;
     const o = this.octx;
-    const pts = sp.points.map((p) => this.toScreen(p.x, p.y));
+    const pts = sp.points.map((p) => ({ x: p.x * this.zoom, y: p.y * this.zoom }));
     o.save();
+    o.translate(this.panX, this.panY);
+    o.rotate(this.rot);
     o.beginPath();
     if (sp.mode === 'rect' || sp.mode === 'ellipse') {
       const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
@@ -260,8 +293,10 @@ export class Viewport {
     const o = this.octx;
     const d = this.doc;
     if (!d || d.guide.type === 'off') return;
-    const g0 = this.toScreen(0, 0), g1 = this.toScreen(d.width, d.height);
+    const g0 = { x: 0, y: 0 }, g1 = { x: d.width * this.zoom, y: d.height * this.zoom };
     o.save();
+    o.translate(this.panX, this.panY);
+    o.rotate(this.rot);
     o.globalAlpha = d.guide.opacity;
     o.strokeStyle = d.guide.color;
     o.lineWidth = d.guide.size;

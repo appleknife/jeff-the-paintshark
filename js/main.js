@@ -7,7 +7,7 @@ import { Timelapse } from './timelapse.js';
 import { readZip } from './zip.js';
 import { state, toast, sheet, gestures } from './appstate.js';
 import { setupStudio, renderLayers, closePanels, setTool } from './studio.js';
-import { syncColorUI, selectBrush, commitTransform } from './studio2.js';
+import { syncColorUI, selectBrush, commitTransform, rememberColor } from './studio2.js';
 import { setupInput, setupKeys } from './input.js';
 import { settingsSheet } from './sheets.js';
 import * as store from './store.js';
@@ -272,6 +272,11 @@ async function openDoc(doc) {
   $('#studio').classList.remove('hidden');
   $('#docName').value = doc.name;
   if (!state.view) state.view = new Viewport($('#stageWrap'), $('#view'), $('#overlay'));
+  state.view.onRotate = (rot) => {
+    const deg = Math.round((rot * 180) / Math.PI);
+    $('#rotReset').classList.toggle('hidden', rot === 0);
+    $('#rotVal').textContent = `${deg}°`;
+  };
   state.view.setDoc(doc);
   renderLayers();
   selectBrush(state.presets[0]);
@@ -284,6 +289,7 @@ async function openDoc(doc) {
   doc.on('limit', () => { sfx.play('error'); toast('Layer limit reached for this canvas size on this device', 2600); });
   let thumbTimer = 0;
   doc.on('strokeEnd', () => {
+    if (['brush', 'line', 'fill'].includes(state.tool)) rememberColor(state.primary);
     state.view.request();
     maybeAutosave();
     state.timelapse?.mark();
