@@ -25,6 +25,7 @@ Open <http://127.0.0.1:8137/>. Plain ES modules, no build step.
 - Spin the canvas: hold right + left mouse buttons and drag (Shift snaps to 15°); reset with the angle button or R
 - Recent colours pop up from the swap button
 - Layers: move up/down and rename (button, or double-click the name)
+- Hover any icon with a mouse for its name, a short description and its shortcut
 - Curves: All / Red / Green / Blue, live preview
 - Straight Line tool: uses the current brush, live preview, 15° angle snapping
 - Paint Bucket: tolerance, gap-hugging expand, sample this layer or all layers

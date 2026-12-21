@@ -9,6 +9,7 @@ import { state, toast, sheet, gestures } from './appstate.js';
 import { setupStudio, renderLayers, closePanels, setTool } from './studio.js';
 import { syncColorUI, selectBrush, commitTransform, rememberColor } from './studio2.js';
 import { setupInput, setupKeys } from './input.js';
+import { setupTips } from './tips.js';
 import { settingsSheet } from './sheets.js';
 import * as store from './store.js';
 import { lineUp } from './line.js';
@@ -72,6 +73,7 @@ async function boot() {
   setupStudio();
   setupInput();
   setupKeys();
+  setupTips();
   // Full screen hides every toolbar; a small button (or four-finger tap, or F) brings them back.
   state.toggleFullscreen = (force) => {
     const on = typeof force === 'boolean' ? force : !state.fullscreen;
