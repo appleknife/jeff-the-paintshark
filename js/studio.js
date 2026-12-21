@@ -32,8 +32,18 @@ export function setupStudio() {
   for (const t of $$('#toolRail .tool[data-tool]')) t.onclick = () => setTool(t.dataset.tool);
 
   $('#layerAdd').onclick = () => state.doc?.addLayer();
-  $('#layerDup').onclick = () => state.doc?.duplicateLayer();
-  $('#layerDel').onclick = () => state.doc?.removeLayer();
+  const settle = () => { if (state.transform) setTool('brush'); }; // finish a move before changing layers
+  $('#layerDup').onclick = () => { settle(); state.doc?.duplicateLayer(); };
+  $('#layerDel').onclick = () => { settle(); state.doc?.removeLayer(); };
+  const move = (dir) => {
+    settle();
+    if (!state.doc?.moveLayer(dir)) return;
+    sfx.play('soft');
+    $('#layerList .layer-item.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  $('#layerUp').onclick = () => move(1);
+  $('#layerDown').onclick = () => move(-1);
+  $('#layerRename').onclick = () => renameLayer(state.doc?.active);
   $('#layerGroup').onclick = () => {
     const doc = state.doc;
     if (!doc) return;
@@ -202,6 +212,13 @@ export function setTool(tool) {
   if (tool === 'liquify') liquifySheet();
   if (tool === 'adjust') adjustSheet();
   if (tool === 'text') textSheet(placeText);
+  if (tool === 'text' || tool === 'adjust') {
+    // These only open a sheet. Once it closes go back to the previous tool, or tapping the canvas does nothing.
+    const back = ['brush', 'smudge', 'erase', 'line', 'fill', 'select', 'hand', 'eyedropper'].includes(prev) ? prev : 'brush';
+    const restore = () => { if (state.tool === tool) setTool(back); };
+    if ($('#sheet').classList.contains('hidden')) { restore(); return; }
+    document.addEventListener('sheetclosed', restore, { once: true });
+  }
   state.refreshView?.();
 }
 
@@ -236,7 +253,7 @@ function toggleMask() {
 
 // Undo while transforming cancels the transform; undo mid-stroke is ignored.
 function readyForHistory() {
-  if (!state.doc || state.stroke) return false;
+  if (!state.doc || state.stroke || state.view?.activeStroke) return false;
   if (state.transform) { cancelTransform(); return false; }
   return true;
 }
@@ -244,10 +261,12 @@ export function doUndo() { if (readyForHistory() && state.doc.undo()) { sfx.play
 export function doRedo() { if (readyForHistory() && state.doc.redo()) { sfx.play('redo'); state.view.request(); state.maybeAutosave?.(); } }
 
 export function mergeDown() {
+  if (state.transform) setTool('brush');
   const doc = state.doc;
   const l = doc?.active;
   const below = l ? doc._layerBelow(l) : null;
   if (!l || !below || l.children) return toast('No layer below');
+  if (!l.visible) return toast('This layer is hidden — show it before merging');
   if (!doc.canAllocate(1)) return toast('Not enough canvas memory to merge');
   // Merge = what you see: render just the two layers (masks, clipping and every blend mode
   // included) and keep the result as the lower layer. One undo step restores both.
@@ -256,17 +275,18 @@ export function mergeDown() {
     const tmp = makeCanvas(doc.width, doc.height);
     const saved = { layers: doc.layers, bgAlpha: doc.bgAlpha };
     const belowState = { opacity: below.opacity, blend: below.blend, clipping: below.clipping, mask: below.mask };
-    // Render below (as a plain normal layer) then the active layer on top, with no background.
-    below.opacity = 1; below.blend = 'normal'; below.clipping = false;
+    // Render below (as a plain normal layer, at its own opacity) then the active layer on top, with no background.
+    below.blend = 'normal'; below.clipping = false;
     doc.layers = [below, l];
     doc.bgAlpha = 0;
     doc.render(tmp, null);
     doc.layers = saved.layers; doc.bgAlpha = saved.bgAlpha;
     Object.assign(below, belowState);
-    if (below.mask) {
-      // The lower layer's mask was baked into the render; drop it from the merged layer.
+    if (below.mask || below.opacity !== 1) {
+      // The lower layer's mask and opacity were baked into the render; drop them from the merged layer.
       doc.pushStructureUndo();
       below.mask = null;
+      below.opacity = 1;
     }
     const bg = ctx2d(below.canvas);
     bg.clearRect(0, 0, doc.width, doc.height);
@@ -280,6 +300,19 @@ export function mergeDown() {
   state.maybeAutosave?.();
 }
 
+async function renameLayer(layer) {
+  const doc = state.doc;
+  if (!layer) return;
+  const name = await askText('Rename layer', layer.name, 'Rename');
+  if (!name || name === layer.name || state.doc !== doc) return;
+  doc.pushStructureUndo();
+  layer.name = name;
+  renderLayers();
+  state.maybeAutosave?.();
+}
+
+let lastTap = { id: null, t: 0 }; // rows are rebuilt on every click, so double-clicks are timed by hand
+
 export function renderLayers() {
   const doc = state.doc;
   const list = $('#layerList');
@@ -287,6 +320,8 @@ export function renderLayers() {
   list.innerHTML = '';
   const active = doc.active;
   $('#layerInfo').textContent = `${doc.width} × ${doc.height} px · ${doc.dpi} dpi`;
+  $('#layerUp').disabled = !doc.moveTarget(active, 1);
+  $('#layerDown').disabled = !doc.moveTarget(active, -1);
   $('#alphaLock').classList.toggle('on', !!active?.alphaLock);
   $('#clipMask').classList.toggle('on', !!active?.clipping);
   $('#layerMask').classList.toggle('on', !!active?.mask);
@@ -314,6 +349,11 @@ export function renderLayers() {
     mask.onclick = (e) => { e.stopPropagation(); doc.activeId = layer.id; toggleMask(); };
     item.append(thumb, name, vis, lock, mask);
     item.onclick = () => { if (doc.activeId !== layer.id) sfx.play('soft'); doc.activeId = layer.id; renderLayers(); };
+    name.onclick = () => {
+      const now = performance.now(), again = lastTap.id === layer.id && now - lastTap.t < 400;
+      lastTap = { id: again ? null : layer.id, t: now };
+      if (again) renameLayer(layer);
+    };
     list.append(item);
   }
 }

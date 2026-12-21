@@ -179,7 +179,7 @@ export class TransformSession {
     this.doc.pushUndoData(this.layer, this.orig);
     const g = ctx2d(this.layer.canvas);
     g.save();
-    if (this.layer.alphaLock) g.globalCompositeOperation = 'source-atop';
+    // Alpha lock is ignored here: the pixels were lifted out, so locking to what's left erases them.
     this.render(this.layer.canvas);
     g.restore();
     if (this.selection) {

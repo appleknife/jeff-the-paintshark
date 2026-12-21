@@ -61,6 +61,8 @@ async function exportImage({ name, type, scale, selection }) {
   const out = makeCanvas(w, h);
   const g = ctx2d(out);
   if (type === 'jpeg') {
+    g.fillStyle = '#fff'; // JPEG has no transparency; without this it came out black
+    g.fillRect(0, 0, w, h);
     g.fillStyle = doc.bgCss();
     g.fillRect(0, 0, w, h);
   }
@@ -257,8 +259,8 @@ export function adjustSheet() {
           controls.append(field(label, r));
         }
       } else if (kind.value === 'gradient-map' || kind.value === 'gradient') {
-        const a = el('input', { type: 'text', value: params.a });
-        const b = el('input', { type: 'text', value: params.b });
+        const a = el('input', { type: 'color', value: params.a, class: 'color-input' });
+        const b = el('input', { type: 'color', value: params.b, class: 'color-input' });
         a.oninput = () => { params.a = a.value; };
         b.oninput = () => { params.b = b.value; };
         controls.append(field('Color A', a), field('Color B', b));
@@ -335,6 +337,7 @@ export function quickMenu() {
 }
 
 export function clearLayer() {
+  if (state.transform) state.setTool?.('brush'); // finish the move first
   const doc = state.doc;
   const l = doc?.paintable;
   if (!l) return;
@@ -351,6 +354,7 @@ export function clearLayer() {
 }
 
 function flipLayer(horizontal) {
+  if (state.transform) state.setTool?.('brush'); // finish the move first
   const doc = state.doc;
   const l = doc?.paintable;
   if (!l) return;

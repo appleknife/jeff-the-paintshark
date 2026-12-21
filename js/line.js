@@ -83,6 +83,7 @@ function rebuild() {
     zoom: state.view.zoom,
   });
   const at = (p) => ({ x: p.x, y: p.y, pressure: line.pressure, tilt: line.tilt, azimuth: line.azimuth });
+  s.cacheKey = line; // same line, new preview: keep the cached layers below and above
   s.begin(at(line.a));
   const e = endPoint();
   if (Math.hypot(e.x - line.a.x, e.y - line.a.y) >= 1) s.move(at(e));

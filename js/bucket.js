@@ -2,7 +2,7 @@
 // Scanline flood fill into a mask, grown by a few pixels so anti-aliased line edges
 // don't leave a pale halo, then painted onto the layer through that mask.
 import { el, $$, makeCanvas, ctx2d, releaseCanvas } from './util.js';
-import { state } from './appstate.js';
+import { state, toast } from './appstate.js';
 import * as store from './store.js';
 
 const DEFAULTS = { tolerance: 25, expand: 1, allLayers: true };
@@ -20,7 +20,8 @@ function saveOpts(o) {
 export function bucketFill(dx, dy) {
   const doc = state.doc;
   const layer = doc?.paintable;
-  if (!layer || !layer.canvas) return false;
+  if (!layer || !layer.canvas) { toast(doc?.active?.children ? 'That’s a group — pick a layer inside it' : 'No layer'); return false; }
+  if (!layer.visible) toast('This layer is hidden');
   const w = doc.width, h = doc.height;
   if (dx < 0 || dy < 0 || dx >= w || dy >= h) return false;
   const x0 = Math.floor(dx), y0 = Math.floor(dy);
@@ -104,7 +105,7 @@ export function bucketFill(dx, dy) {
   lg.drawImage(fill, minX, minY);
   lg.restore();
   releaseCanvas(fill);
-  doc.emit('strokeEnd', { layer, rect });
+  doc.emit('strokeEnd', { layer, rect, painted: true });
   return true;
 }
 

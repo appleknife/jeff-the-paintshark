@@ -44,6 +44,8 @@ export class Timelapse {
     const h = Math.max(1, Math.round(w * (this.doc.height / this.doc.width)));
     const c = makeCanvas(w, h);
     const g = ctx2d(c);
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
     g.fillStyle = this.doc.bgCss();
     g.fillRect(0, 0, w, h);
     g.drawImage(this.doc.compositeCanvas(), 0, 0, w, h);

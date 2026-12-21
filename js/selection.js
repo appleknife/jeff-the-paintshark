@@ -46,6 +46,7 @@ export class Selection {
 
   /** Combine `shape` (a full-size canvas, white = selected) into the selection using this.op. */
   _combine(shape) {
+    if (!this.active && this.op === 'sub') return; // nothing to subtract from
     const main = this.ctx;
     main.save();
     if (this.op === 'new' || !this.active) {
@@ -98,7 +99,7 @@ export class Selection {
 
   autoSelect(x, y) {
     const W = this.doc.width, H = this.doc.height;
-    const sx = Math.round(x), sy = Math.round(y);
+    const sx = Math.floor(x), sy = Math.floor(y);
     if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
     const src = this.doc.compositeCanvas();
     const img = ctx2d(src).getImageData(0, 0, W, H);

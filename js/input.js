@@ -1,6 +1,6 @@
 import { $, clamp, ctx2d } from './util.js';
 import { Stroke, sampleCompositeColor } from './brush.js';
-import { state, gestures, toast } from './appstate.js';
+import { state, gestures, toast, closeSheet } from './appstate.js';
 import { quickMenu } from './sheets.js';
 import { doUndo, doRedo, setTool } from './studio.js';
 import { commitTransform, cancelTransform, syncBrushSliders } from './studio2.js';
@@ -58,6 +58,16 @@ export function setupInput() {
     c.style.cursor = 'grabbing';
     movePan(e);
   };
+  const endPan = () => {
+    if (!state.panning) return;
+    state.view.canvas.style.cursor = state.panning.cursor;
+    state.panning = null;
+  };
+  const endLiquify = () => {
+    state.liquifyDrawing = false;
+    state.liquifyLast = null;
+    state.doc?.emit('strokeEnd', { layer: state.liquifyLayer }); // marks the layer as needing a save
+  };
   const movePan = (e) => {
     const p = state.panning, v = state.view;
     // Letting go of one of the two buttons: only keep panning if it's the one that started it.
@@ -85,7 +95,9 @@ export function setupInput() {
 
   stage.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.ref-pane, #transformBar, #textWrap, #brushHud, button, input')) return;
-    if (!state.doc) return;
+    if (!state.doc || state.closing) return;
+    // Leave the name / size box, so the next key press is a shortcut and not typed into it.
+    if (document.activeElement !== document.body) document.activeElement?.blur?.();
     // Palm rejection: while the Pencil is drawing, ignore touches.
     if (strokePointer?.type === 'pen' && e.pointerType === 'touch') return;
     e.preventDefault();
@@ -121,9 +133,12 @@ export function setupInput() {
       state.view.activeStroke = null;
       state.view.prediction = null;
     }
+    // A second finger also ends whatever else the first one was doing.
     state.selDrawing = false;
-    state.liquifyDrawing = false;
+    state.view.selPreview = null;
+    if (state.liquifyDrawing) endLiquify();
     state.transformDrag = null;
+    endPan();
     if (count === 2) {
       const tf = twoFinger();
       state.pinch = { d: tf.d, cx: tf.cx, cy: tf.cy };
@@ -214,9 +229,11 @@ export function setupInput() {
     const was = state.pointers.size;
     state.pointers.delete(e.pointerId);
     if (strokePointer?.id === e.pointerId || was === 1) clearHold();
+    // The tool was switched mid-stroke: forget the pencil, or touches stay ignored as a resting palm.
+    if (strokePointer?.id === e.pointerId && !state.stroke && !lineActive()) strokePointer = null;
 
     if (state.panning) {
-      if (was === 1) { state.view.canvas.style.cursor = state.panning.cursor; state.panning = null; }
+      if (was === 1) endPan();
     }
     else if (was === 1) {
       if (lineActive()) { lineUp(); strokePointer = null; }
@@ -227,11 +244,7 @@ export function setupInput() {
         state.view.activeStroke = null;
         state.view.prediction = null;
       } else if (state.tool === 'select' && state.selDrawing) finishSelection();
-      else if (state.tool === 'liquify' && state.liquifyDrawing) {
-        state.liquifyDrawing = false;
-        state.liquifyLast = null;
-        state.doc.emit('strokeEnd', { layer: state.liquifyLayer });
-      }
+      else if (state.liquifyDrawing) endLiquify();
       state.transformDrag = null;
       state.view.request();
     }
@@ -277,13 +290,10 @@ export function setupInput() {
     if (state.pointers.size === 0) {
       gesture = null;
       state.pinch = null;
-      state.panning = null;
+      endPan();
       state.selDrawing = false;
-      state.view.selPreview = null;
-      if (state.liquifyDrawing) {
-        state.liquifyDrawing = false;
-        state.doc?.emit('strokeEnd', { layer: state.liquifyLayer });
-      }
+      if (state.view) state.view.selPreview = null;
+      if (state.liquifyDrawing) endLiquify();
     }
     state.view?.request();
   });
@@ -403,7 +413,8 @@ export function setupInput() {
 
   function pickColor(dx, dy) {
     if (dx < 0 || dy < 0 || dx >= state.doc.width || dy >= state.doc.height) return;
-    const [r, g, b] = sampleCompositeColor(state.doc, Math.floor(dx), Math.floor(dy));
+    const [r, g, b, a] = sampleCompositeColor(state.doc, Math.floor(dx), Math.floor(dy));
+    if (a === 0) { toast('Nothing painted there'); return; }
     state.primary = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
     state.syncColorUI?.();
     state.prefs.primary = state.primary;
@@ -453,17 +464,20 @@ function hexToRgbLocal(hex, alpha) {
 }
 
 function setBrushSize(size) {
-  state.brush.size = clamp(size, 0.001, 0.5);
+  state.brush.size = clamp(size, 0.0001, 1);
   syncBrushSliders();
   state.view.request();
 }
 
 export function setupKeys() {
   window.addEventListener('keydown', (e) => {
-    if (!state.doc) return;
-    if (e.target.matches('input, textarea, select')) return;
+    if (!$('#sheet').classList.contains('hidden')) { if (e.key === 'Escape') closeSheet(); return; }
+    if (!state.doc || state.closing) return;
+    if (e.target.matches('input:not([type=range]):not([type=checkbox]), textarea, select')) return;
     const k = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+    if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); doRedo(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return; // browser shortcuts (Ctrl+S, Ctrl+F…) aren't tools
     if (k === 'b') setTool('brush');
     else if (k === 'e') setTool('erase');
     else if (k === 's') setTool('smudge');
@@ -473,7 +487,7 @@ export function setupKeys() {
     else if (k === 'g') setTool('fill');
     else if (k === 'u') setTool('line');
     else if (k === 'h') setTool('hand');
-    else if (k === 'r' && !e.metaKey && !e.ctrlKey) state.view.rotateTo(0);
+    else if (k === 'r') state.view.rotateTo(0);
     else if (k === ']') setBrushSize(state.brush.size * 1.15);
     else if (k === '[') setBrushSize(state.brush.size / 1.15);
     else if (k === ' ') { state.space = true; e.preventDefault(); }
@@ -481,5 +495,6 @@ export function setupKeys() {
     else if (k === 'escape') { if (state.transform) cancelTransform(); else state.sel?.clear(); }
     else if (k === 'f') state.toggleFullscreen?.();
   });
+  window.addEventListener('blur', () => { state.space = false; }); // key-up never arrives after Alt-Tab
   window.addEventListener('keyup', (e) => { if (e.key === ' ') state.space = false; });
 }

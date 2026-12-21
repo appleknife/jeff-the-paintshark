@@ -39,6 +39,9 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-dup" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15"/><path d="m5.5 12.5 6.5 6.5 6.5-6.5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.500 19 4 20z"/></symbol>
   <symbol id="i-merge" viewBox="0 0 24 24"><path d="M6 4v6a6 6 0 0 0 6 6h6"/><path d="m15 13 3 3-3 3"/></symbol>
   <symbol id="i-guide" viewBox="0 0 24 24"><path d="M4 4v16M4 20h16"/><path d="M9 9v11M14 5v15M4 9h16M4 14h16"/></symbol>
   <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></symbol>
@@ -155,6 +158,11 @@
             <button class="chip" id="alphaLock"><svg><use href="#i-lock"/></svg>Alpha Lock</button>
             <button class="chip" id="clipMask"><svg><use href="#i-clip"/></svg>Clip</button>
             <button class="chip" id="layerMask"><svg><use href="#i-mask"/></svg>Mask</button>
+          </div>
+          <div class="layer-toggles">
+            <button class="chip" id="layerUp" title="Move layer up" data-sfx="none"><svg><use href="#i-up"/></svg>Up</button>
+            <button class="chip" id="layerDown" title="Move layer down" data-sfx="none"><svg><use href="#i-down"/></svg>Down</button>
+            <button class="chip" id="layerRename" title="Rename layer (or double-click its name)"><svg><use href="#i-pencil"/></svg>Rename</button>
           </div>
         </div>
         <div id="layerList" class="layer-list"></div>

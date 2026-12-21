@@ -551,7 +551,7 @@ export class Stroke {
     }
     lctx.drawImage(this.strokeCanvas, 0, 0);
     lctx.restore();
-    this.doc.emit('strokeEnd', { layer: this.layer });
+    this.doc.emit('strokeEnd', { layer: this.layer, painted: this.mode === 'paint' });
   }
 }
 

@@ -11,6 +11,7 @@ import { syncColorUI, selectBrush, commitTransform, rememberColor } from './stud
 import { setupInput, setupKeys } from './input.js';
 import { settingsSheet } from './sheets.js';
 import * as store from './store.js';
+import { lineUp } from './line.js';
 import * as sfx from './sfx.js';
 import { ask } from './appstate.js';
 
@@ -99,6 +100,10 @@ async function boot() {
   guardPageZoom();
   // Ask the browser not to evict the gallery under storage pressure.
   navigator.storage?.persist?.().catch(() => {});
+  // Switching apps or closing the tab: save right away instead of waiting for the timer.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && state.doc && state.autosaveTimer) { clearTimeout(state.autosaveTimer); state.flushAutosave(); }
+  });
   state.saveDoc = saveDoc;
   state.refreshView = () => {
     if (!state.view) return;
@@ -244,6 +249,7 @@ async function importDocument(file) {
     // A fresh id, so importing a copy never overwrites the artwork it was exported from.
     const doc = await loadDocFromZip(file, { name: file.name.replace(/\.paintshark$/, ''), id: uid() });
     await openDoc(doc);
+    maybeAutosave(); // an import you only looked at is kept too
   } catch { toast('Not a PaintShark file'); }
 }
 
@@ -260,6 +266,7 @@ async function importImage(file) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(img, 0, 0, w, h);
   await openDoc(doc);
+  maybeAutosave();
 }
 
 async function openDoc(doc) {
@@ -288,8 +295,8 @@ async function openDoc(doc) {
   doc.on('selection', () => { state.view.request(); });
   doc.on('limit', () => { sfx.play('error'); toast('Layer limit reached for this canvas size on this device', 2600); });
   let thumbTimer = 0;
-  doc.on('strokeEnd', () => {
-    if (['brush', 'line', 'fill'].includes(state.tool)) rememberColor(state.primary);
+  doc.on('strokeEnd', (e) => {
+    if (e?.painted) rememberColor(state.primary);
     state.view.request();
     maybeAutosave();
     state.timelapse?.mark();
@@ -402,17 +409,33 @@ function maybeAutosave() {
   clearTimeout(state.autosaveTimer);
   const doc = state.doc;
   const attempt = () => {
+    state.autosaveTimer = 0;
+    if (state.doc !== doc) return; // closed meanwhile (closing does its own save)
     // Never save in the middle of a stroke or gesture; wait until the pencil is lifted.
     if (state.stroke || state.pointers.size || state.transform) { state.autosaveTimer = setTimeout(attempt, 700); return; }
     saveDoc(false, doc).catch(() => {});
   };
   state.autosaveTimer = setTimeout(attempt, 1200);
+  state.flushAutosave = attempt;
 }
 
-async function closeCurrentDoc() {
+/** Save and close. Until it's done, drawing is paused and a second tap on Back joins the first. */
+function closeCurrentDoc() {
+  if (state.closing) return state.closing;
+  const slow = setTimeout(() => toast('Saving…', 4000), 350);
+  state.closing = closeDocNow().finally(() => {
+    clearTimeout(slow);
+    if ($('#toast').textContent === 'Saving…') $('#toast').classList.add('hidden');
+    state.closing = null;
+  });
+  return state.closing;
+}
+
+async function closeDocNow() {
   const doc = state.doc;
   if (!doc) return;
   if (state.stroke) { state.stroke.end(); state.stroke = null; }
+  lineUp();
   if (state.transform) state.commitTransform?.();
   clearTimeout(state.autosaveTimer);
   await saveDoc(false, doc, true).catch(() => {});

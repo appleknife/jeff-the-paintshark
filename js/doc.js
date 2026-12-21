@@ -231,6 +231,30 @@ export class Doc {
     return true;
   }
 
+  /** Where moving a layer one step (dir 1 = up, towards the front; -1 = down) would put it, or null. */
+  moveTarget(layer, dir) {
+    if (!layer) return null;
+    const list = this.parentList(layer);
+    const i = list.indexOf(layer) + dir;
+    if (i >= 0 && i < list.length) return { list, index: i, group: layer.group };
+    if (!layer.group) return null;
+    // At the edge of a group: step out of it, landing just above or below the group.
+    const g = layer.group, outer = this.parentList(g);
+    return { list: outer, index: outer.indexOf(g) + (dir > 0 ? 1 : 0), group: g.group };
+  }
+
+  moveLayer(dir, layer = this.active) {
+    const to = this.moveTarget(layer, dir);
+    if (!to) return false;
+    this.pushStructureUndo();
+    const from = this.parentList(layer);
+    from.splice(from.indexOf(layer), 1);
+    to.list.splice(to.index, 0, layer);
+    layer.group = to.group;
+    this.emit('layers');
+    return true;
+  }
+
   layerFlatList() {
     const out = [];
     const walk = (list) => { for (const l of list) { out.push(l); if (l.children) walk(l.children); } };
@@ -372,7 +396,7 @@ export class Doc {
    */
   renderView(activeStroke) {
     const live = activeStroke ? activeStroke.layer : this.liveTransform?.layer;
-    if (live && this._renderSplit(live, activeStroke || this.liveTransform, activeStroke)) return this._comp;
+    if (live && this._renderSplit(live, activeStroke?.cacheKey || activeStroke || this.liveTransform, activeStroke)) return this._comp;
     this._dropSplit();
     this.render(this._comp, activeStroke);
     return this._comp;
@@ -541,7 +565,10 @@ export class Doc {
   _layerBelow(layer) {
     const list = this.parentList(layer);
     const i = list.indexOf(layer);
-    for (let j = i - 1; j >= 0; j--) if (list[j].visible && !list[j].children) return list[j];
+    for (let j = i - 1; j >= 0; j--) {
+      // Never reach past a visible group: that would change what is on top of what.
+      if (list[j].visible) return list[j].children ? null : list[j];
+    }
     return null;
   }
 
@@ -685,6 +712,8 @@ export function compositeThumb(doc, width = 160) {
   const h = Math.round(width * (doc.height / doc.width));
   const c = makeCanvas(width, h);
   const g = ctx2d(c);
+  g.fillStyle = '#fff'; // thumbnails are JPEG, where see-through turns black
+  g.fillRect(0, 0, width, h);
   g.fillStyle = doc.bgCss();
   g.fillRect(0, 0, width, h);
   g.drawImage(doc.compositeCanvas(), 0, 0, width, h);
